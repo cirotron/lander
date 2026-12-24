@@ -149,11 +149,9 @@ Los 13 estados de VM (`companion object`) se reducen a:
 2. **Aterrizaje fuera del mapa.** Más allá de los bordes no hay puntos de contacto, y `landedFlat` da verdadero con la lista vacía. Tocar el fondo despacio cuenta como aterrizaje correcto.
 3. **Terreno más alto que el máximo**, descrito en la sección 4.
 
-## 10. Decisiones propuestas para Rust
+## 10. Decisiones del port en Rust
 
-Pendientes de aprobación.
-
-| Tema | Propuesta |
+| Tema | Decisión |
 |---|---|
 | Tiempo | Paso fijo `dt = 0.5` s cada 50 ms reales (10×), con acumulador. El render interpola entre los dos últimos pasos |
 | Unidades | Metros, con origen en el centro horizontal y en la plataforma. El terreno se genera en la grilla de 800 × 500 y se convierte a metros una sola vez |
@@ -164,4 +162,7 @@ Pendientes de aprobación.
 | Inicio | Al **apretar** la primera tecla de propulsor, que ya actúa. Lo pide el encargo y difiere del original |
 | Laterales | Sentido original por defecto, con opción de invertir |
 | Nuevo / Reiniciar | F2 / F3 y también N / R, porque los navegadores usan F3 para buscar |
+| Nave en el suelo | Al tocar, se apoya en la superficie. En el original el último paso puede dejarla unos metros por debajo |
+| HUD | Se refresca en cada paso (50 ms) y no cada 300 ms: a 10× el dato viejo confunde |
+| Toques cortos | Una tecla apretada y soltada entre dos pasos enciende el motor durante un paso; el original la ignora |
 | Gráficos | Primitivas propias; no se usa ningún PNG del repo |
