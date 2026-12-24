@@ -1,0 +1,3 @@
+//! Lógica de Lander, sin dependencias gráficas.
+
+pub mod physics;
