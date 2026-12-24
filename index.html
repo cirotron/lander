@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lander</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; }
+  #error { display: none; position: absolute; inset: 40% 1rem auto; color: #fff; font: 16px monospace; text-align: center; }
+</style>
+</head>
+<body>
+<canvas id="glcanvas" tabindex="1"></canvas>
+<p id="error">No se pudo cargar el juego. Hay que abrirlo desde un servidor web y con WebGL activado.</p>
+<script src="gl.js"></script>
+<script>
+  // El teclado llega solo cuando el canvas tiene el foco.
+  const focus = () => document.getElementById("glcanvas").focus();
+  window.addEventListener("focus", focus);
+  document.addEventListener("pointerdown", focus);
+  focus();
+
+  const showError = () => { document.getElementById("error").style.display = "block"; };
+  window.addEventListener("error", showError);
+  window.addEventListener("unhandledrejection", showError);
+  // load() no avisa si falta el archivo, así que se comprueba antes.
+  fetch("lander.wasm", { method: "HEAD" })
+    .then((r) => (r.ok ? load("lander.wasm") : showError()))
+    .catch(showError);
+</script>
+</body>
+</html>
