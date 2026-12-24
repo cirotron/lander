@@ -12,3 +12,7 @@ estados se reescribieron en Rust en 2026, y los textos se tradujeron al
 español. Los gráficos se dibujan con primitivas propias; no se incluye ninguna
 imagen del proyecto original. Las diferencias de comportamiento están en
 docs/spec.md.
+
+web/gl.js proviene de miniquad 0.4.11, de Fedor Logachev y
+colaboradores (https://github.com/not-fl3/miniquad), bajo licencia MIT o
+Apache 2.0. Se incluye sin modificar.
