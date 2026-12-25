@@ -121,7 +121,8 @@ impl Game {
     ///
     /// `held` son los motores apretados y `pressed` los que se apretaron en este
     /// cuadro. Solo `pressed` arranca la partida, así una tecla que quedó
-    /// apretada de la anterior no la inicia sola.
+    /// apretada de la anterior no la inicia sola. Un `real_dt` no finito cuenta
+    /// como cero.
     pub fn advance(&mut self, real_dt: f32, held: Input, pressed: Input) {
         if self.state == State::Waiting {
             if pressed.any() {
@@ -130,8 +131,11 @@ impl Game {
             }
             return;
         }
-        self.pending = self.pending.or(held).or(pressed);
-        self.accumulator += real_dt.clamp(0.0, MAX_FRAME);
+        // Solo `pressed`: guardar también `held` sumaría un paso al soltar.
+        self.pending = self.pending.or(pressed);
+        if real_dt.is_finite() {
+            self.accumulator += real_dt.clamp(0.0, MAX_FRAME);
+        }
         while self.accumulator >= TICK {
             self.accumulator -= TICK;
             let input = std::mem::take(&mut self.pending).or(held);
@@ -153,7 +157,7 @@ impl Game {
 
     fn check_end(&mut self) {
         let l = &mut self.lander;
-        if let Some(contact) = self.terrain.contact(l.x, l.y) {
+        if let Some(contact) = self.terrain.contact(l.x, l.y, l.vy > 0.0) {
             self.state = if l.vy.abs() > MAX_LANDING_VY {
                 self.message_variant = self.rng.below(3) as usize;
                 crashed(CrashReason::VerticalSpeed)
@@ -165,7 +169,7 @@ impl Game {
                 State::Landed
             };
             // El paso termina bajo el suelo: se apoya la nave en la superficie.
-            l.y = self.terrain.height_at(l.x).unwrap_or(self.terrain.floor());
+            l.y = self.terrain.rest_height(l.x, l.y);
         } else if l.y > MAX_ALTITUDE || l.y < MIN_ALTITUDE || l.x.abs() > MAX_DISTANCE {
             self.state = State::OutOfRange;
         }
@@ -288,6 +292,39 @@ mod tests {
     }
 
     #[test]
+    fn soltar_despues_de_un_paso_no_enciende_otro() {
+        // Cuadros de 10 ms desfasados del paso: (cuadros apretada, pasos).
+        for (frames, steps) in [(1, 1), (3, 1), (10, 2), (50, 10)] {
+            for phase in [0.002, 0.012, 0.022, 0.032, 0.042] {
+                let mut g = Game::new(1);
+                g.state = State::Flying;
+                g.advance(phase, NONE, NONE);
+                for i in 0..frames {
+                    g.advance(0.01, MAIN, if i == 0 { MAIN } else { NONE });
+                }
+                for _ in 0..12 {
+                    g.advance(0.01, NONE, NONE);
+                }
+                let burnt = 1000.0 - g.lander.fuel;
+                assert_eq!(burnt, 5.0 * steps as f32, "{frames} cuadros, fase {phase}");
+            }
+        }
+    }
+
+    #[test]
+    fn un_tiempo_no_finito_no_congela_la_partida() {
+        let mut g = Game::new(1);
+        g.state = State::Flying;
+        for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            g.advance(bad, NONE, NONE);
+        }
+        assert_eq!(g.lander, Lander::default());
+        g.advance(TICK, NONE, NONE);
+        assert_eq!(g.lander.vy, -1.5);
+        assert!(g.view().y.is_finite());
+    }
+
+    #[test]
     fn la_fisica_no_depende_de_los_fps() {
         let run = |fps: f32| {
             let mut g = Game::new(1);
@@ -365,6 +402,37 @@ mod tests {
         g.lander.y = g.terrain.floor();
         g.tick(NONE);
         assert_eq!(reason(&g), CrashReason::UnevenGround);
+    }
+
+    #[test]
+    fn chocar_con_una_pata_en_el_borde_no_manda_la_nave_al_fondo() {
+        let mut g = above_pad(0.0, 0.0);
+        let edge = g.terrain.points()[0];
+        g.lander.x = edge.x - 5.0;
+        g.lander.y = edge.y + 0.5;
+        g.tick(NONE);
+        assert_eq!(reason(&g), CrashReason::UnevenGround);
+        assert!((g.lander.y - edge.y).abs() < 1.0, "{}", g.lander.y);
+    }
+
+    #[test]
+    fn frenar_cerca_del_suelo_y_subir_no_es_aterrizar() {
+        let mut g = above_pad(0.0, 4.5);
+        g.lander.y = 0.5;
+        g.tick(NONE);
+        assert_eq!(g.state, State::Flying);
+        assert_eq!(g.lander.y, 2.0);
+    }
+
+    #[test]
+    fn fuera_de_rango_por_debajo() {
+        // Terreno excepcional: el fondo queda a menos de -500 m.
+        let mut g = Game::new(815_701);
+        assert!(g.terrain.floor() < MIN_ALTITUDE);
+        g.state = State::Flying;
+        (g.lander.x, g.lander.y) = (900.0, -600.0);
+        g.tick(NONE);
+        assert_eq!(g.state, State::OutOfRange);
     }
 
     #[test]

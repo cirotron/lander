@@ -35,7 +35,8 @@ pub const PAD_SEGMENTS: usize = 4;
 
 /// Variación máxima de altura por paso.
 const STEEPNESS: i32 = 25;
-/// Altura máxima nominal. El rebote puede superarla, igual que en el original.
+/// Altura máxima nominal. Como en el original, el primer punto puede empezar
+/// hasta 4 unidades más arriba, y desde ahí el terreno puede seguir subiendo.
 const MAX_HEIGHT: i32 = GRID_HEIGHT / 6;
 const MIN_HEIGHT: i32 = 5;
 /// Metros entre la plataforma y la nave tocando el borde superior.
@@ -58,8 +59,13 @@ impl Rng {
         z ^ (z >> 31)
     }
 
-    /// Entero en `0..bound`, con `bound > 0`.
+    /// Entero en `0..bound`.
+    ///
+    /// # Panics
+    ///
+    /// Si `bound` no es positivo.
     pub fn below(&mut self, bound: i32) -> i32 {
+        assert!(bound > 0, "bound debe ser positivo: {bound}");
         (((self.next_u64() >> 32) * bound as u64) >> 32) as i32
     }
 }
@@ -166,8 +172,23 @@ impl Terrain {
         })
     }
 
+    /// Altura a la que queda apoyada una nave que tocó en `(x, y)`.
+    ///
+    /// Si su centro está fuera del mapa se queda donde chocó, sin pasar del
+    /// extremo del terreno ni del fondo.
+    pub fn rest_height(&self, x: f32, y: f32) -> f32 {
+        self.height_at(x).unwrap_or_else(|| {
+            let edge = if x < 0.0 { 0 } else { POINTS - 1 };
+            y.clamp(self.floor, self.points[edge].y)
+        })
+    }
+
     /// Contacto de una nave con el centro de su base en `(x, y)`.
-    pub fn contact(&self, x: f32, y: f32) -> Option<Contact> {
+    ///
+    /// El original da por tocado un vértice a una unidad de distancia. Acá esa
+    /// tolerancia no vale si la nave sube (`rising`): tiene que tocar de verdad.
+    pub fn contact(&self, x: f32, y: f32, rising: bool) -> Option<Contact> {
+        let tolerance = if rising { 0.0 } else { self.metres_per_unit_y };
         let half = (LANDER_WIDTH / 2) as f32 * self.metres_per_unit_x;
         let (left, right) = (x - half, x + half);
         let edges = [self.height_at(left), self.height_at(right)];
@@ -180,7 +201,7 @@ impl Terrain {
 
         let touching = y <= self.floor
             || edges.iter().flatten().any(|&h| y <= h)
-            || under().any(|h| y <= h + self.metres_per_unit_y);
+            || under().any(|h| y <= h + tolerance);
         touching.then(|| Contact {
             flat: match (edges, under().next()) {
                 // La nave es más ancha que un tramo: siempre hay un vértice.
@@ -233,6 +254,23 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "bound debe ser positivo")]
+    fn el_generador_rechaza_limites_no_positivos() {
+        Rng::new(0).below(0);
+    }
+
+    #[test]
+    fn solo_supera_el_maximo_si_empieza_por_encima() {
+        for seed in 0..20_000 {
+            let h = grid_heights(&Terrain::generate(seed));
+            assert!(h[0] <= MAX_HEIGHT + 4);
+            if h[0] <= MAX_HEIGHT {
+                assert!(h.iter().all(|&h| h <= MAX_HEIGHT), "semilla {seed}");
+            }
+        }
+    }
+
+    #[test]
     fn forma_del_terreno() {
         for seed in 0..5000 {
             let t = Terrain::generate(seed);
@@ -271,8 +309,8 @@ mod tests {
             let t = Terrain::generate(seed);
             let (a, b) = t.pad();
             let x = (a.x + b.x) / 2.0;
-            assert_eq!(t.contact(x, 10.0), None);
-            assert_eq!(t.contact(x, 0.0), Some(Contact { flat: true }));
+            assert_eq!(t.contact(x, 10.0, false), None);
+            assert_eq!(t.contact(x, 0.0, false), Some(Contact { flat: true }));
         }
     }
 
@@ -281,24 +319,49 @@ mod tests {
         let t = slope();
         let x = t.points()[20].x;
         let y = t.height_at(x).unwrap();
-        assert_eq!(t.contact(x, y), Some(Contact { flat: false }));
+        assert_eq!(t.contact(x, y, false), Some(Contact { flat: false }));
     }
 
     #[test]
     fn terreno_plano_fuera_de_la_plataforma_tambien_vale() {
         let t = slope(); // Plataforma en 0..=4, plano hasta el punto 10.
         let x = t.points()[7].x;
-        assert_eq!(t.contact(x, 0.0), Some(Contact { flat: true }));
+        assert_eq!(t.contact(x, 0.0, false), Some(Contact { flat: true }));
     }
 
     #[test]
     fn fuera_del_mapa_solo_se_toca_el_fondo_y_nunca_es_plano() {
         let t = slope();
         let x = t.points()[0].x - 200.0;
-        assert_eq!(t.contact(x, t.floor() + 1.0), None);
-        assert_eq!(t.contact(x, t.floor()), Some(Contact { flat: false }));
+        assert_eq!(t.contact(x, t.floor() + 1.0, false), None);
+        assert_eq!(
+            t.contact(x, t.floor(), false),
+            Some(Contact { flat: false })
+        );
         // A caballo del borde tampoco.
         let edge = t.points()[0].x;
-        assert_eq!(t.contact(edge, 0.0), Some(Contact { flat: false }));
+        assert_eq!(t.contact(edge, 0.0, false), Some(Contact { flat: false }));
+    }
+
+    #[test]
+    fn la_tolerancia_no_vale_al_subir() {
+        let t = slope();
+        let x = t.points()[2].x;
+        let near = t.scale().1 * 0.9;
+        assert!(t.contact(x, near, false).is_some());
+        assert!(t.contact(x, near, true).is_none());
+        assert!(t.contact(x, 0.0, true).is_some());
+    }
+
+    #[test]
+    fn altura_de_reposo_fuera_del_mapa() {
+        let t = slope();
+        let (first, last) = (t.points()[0], t.points()[POINTS - 1]);
+        for (p, side) in [(first, -1.0), (last, 1.0)] {
+            let x = p.x + side * 5.0;
+            assert_eq!(t.rest_height(x, p.y + 1.0), p.y);
+            assert_eq!(t.rest_height(x, p.y - 10.0), p.y - 10.0);
+            assert_eq!(t.rest_height(x, t.floor() - 30.0), t.floor());
+        }
     }
 }

@@ -1,6 +1,6 @@
 # Especificación de Lander
 
-Describe el comportamiento del port en Kotlin de pilot51, commit `05fa740` (28/01/2023), y qué hará distinto el port en Rust.
+Describe el comportamiento del port en Kotlin de pilot51, commit `05fa740` (28/01/2023), y en qué se diferencia el port en Rust.
 
 Archivos citados:
 
@@ -11,16 +11,18 @@ Archivos citados:
 
 `Ground.kt` y `Platform.kt` (common) solo declaran `expect`: el contenedor del terreno y la interfaz de dibujo, texto y diálogos. No tienen reglas del juego.
 
-## 1. Diferencias con los valores del pedido
+## 1. Valores supuestos y valores reales
 
-| Tema | Pedido | Código | Dónde |
+El port partió de una lista de valores tomada de una lectura rápida del código. Esta tabla recoge los que resultaron distintos.
+
+| Tema | Supuesto | Código | Dónde |
 |---|---|---|---|
 | Relación de tiempo | `dt` recalibrado al arrancar | La calibración nunca se ejecuta. `dt` es siempre 0,5 s | VM `updateLander` |
 | Plataforma | 4 puntos | 4 **tramos**: 5 puntos a la misma altura | VM `createGround` |
 | Altura máxima | 1/6 de la pantalla (83 px) | Es un límite blando que se puede superar | VM `createGround` |
 | Aterrizaje | Sobre la plataforma | Sobre cualquier terreno plano; no comprueba que sea la plataforma | VM `landedFlat` |
 | Límite horizontal | ~1000 m | Exactamente 1000 m, con `>` estricto | VM `updateLander` |
-| Límite inferior | < -500 m | Existe, pero no se alcanza: antes hay contacto con el fondo de la pantalla | VM `updateLander`, `contactGround` |
+| Límite inferior | < -500 m | Casi nunca se alcanza: antes hay contacto con el fondo de la pantalla, salvo en terrenos excepcionales con la plataforma a 139 px o más | VM `updateLander`, `contactGround` |
 | Variación por paso | ±25 px | Entero de -25 a +24 px | VM `createGround` |
 | Inicio de partida | Primera tecla | Al **soltar** una tecla de propulsor, o al apretar un botón en pantalla | VM `keyReleased`, `buttonPressed` |
 
@@ -63,10 +65,10 @@ No hay rozamiento. Con el tanque lleno el motor da 5 m/s² (2 netos); casi vací
 
 Lienzo de 800 × 500 px (VM `xClient`, `yClient`). La nave mide 32 × 30 px y su posición es el **centro de la base** (VM `drawLander`).
 
-- Vertical: `yScale = 1200 / (500 - alturaPlataforma - 30)` m/px, entre 2,58 y 3,25 según el terreno (VM `createGround`). 1200 m de altitud equivalen a la nave tocando el borde superior.
+- Vertical: `yScale = 1200 / (500 - alturaPlataforma - 30)` m/px, según la altura de la plataforma (VM `createGround`): 2,58 con la mínima (5 px) y 3,10 con la máxima nominal (83 px). Los terrenos que empiezan por encima de 83 px pueden superarla: en 200 000 terrenos del port en Rust llegó a 105 px (3,29). 1200 m de altitud equivalen a la nave tocando el borde superior.
 - Horizontal: `yScale / 2` m/px (VM `landerMotion`). El dibujo es **anisótropo**: un metro horizontal ocupa el doble de píxeles que uno vertical.
 - Altitud = `(landerY - yGroundZero) × yScale`; cero es la plataforma (VM `drawStatus`).
-- La nave puede salir de la vista sin perder: el borde lateral está a 516–650 m del centro y el límite a 1000 m; el techo visible está a 1200 m y el límite a 5000 m.
+- La nave puede salir de la vista sin perder: el borde lateral está a 516–620 m del centro con alturas nominales (658 m en el caso de 105 px) y el límite a 1000 m; el techo visible está a 1200 m y el límite a 5000 m.
 
 ## 4. Terreno (VM `createGround`)
 
@@ -76,7 +78,8 @@ Alturas en px desde el borde inferior.
 - Altura inicial: 5 + azar en 0..82.
 - Inicio de la plataforma: azar uniforme en los puntos 1 a 27 (contando desde 1). Desde ahí, 4 tramos planos (~106 px, ~150 m).
 - En los demás pasos, `d` = azar entero en -25..24, donde `d` positivo **baja** el terreno. Si la altura nueva queda estrictamente entre 5 y 83, se acepta; si no, se aplica `-d`.
-- El rebote no vuelve a comprobar los límites. En una simulación de 200 000 terrenos, el 4,9 % superó 83 px y el máximo fue 164 px. El mínimo es siempre 5.
+- El rebote no vuelve a comprobar los límites, pero no alcanza para superar 83 px por sí solo. Eso pasa solo si la altura inicial ya es de 84 a 87 px, o sea en 4 de cada 83 terrenos (4,8 %); desde ahí puede seguir subiendo. En una simulación de 200 000 terrenos el máximo fue 164 px.
+- Ningún terreno baja de 5 px.
 - El relleno se cierra por las esquinas inferiores y se dibuja en blanco sobre negro.
 
 "Nuevo" borra `GroundUtils.currentGround` y genera otro terreno (VM `gameNew`); "Reiniciar" solo repone la nave y conserva el terreno (VM `gameRestart`, `LND_RESTART`). GU guarda las alturas como texto separado por espacios.
@@ -91,7 +94,7 @@ Se evalúa después de cada paso, sobre el ancho de la nave (±16 px). Hay conta
 - el terreno interpolado en el borde izquierdo o derecho alcanza la base;
 - la base llega al fondo del lienzo (`landerY <= 0`).
 
-El primero guarda los puntos de contacto: vértices bajo la nave y ambos bordes, redondeados a píxel.
+Además, `contactGround` guarda en `contactPoints` los vértices bajo la nave y el terreno en ambos bordes, redondeados a píxel, haya contacto o no. El fondo del lienzo no agrega puntos.
 
 ### Aterrizaje correcto (VM `updateLander`, `LND_ENDGAME`; `landedFlat`)
 
@@ -107,6 +110,8 @@ Todos los puntos de contacto a la misma altura, `|vy| <= 10` y `|vx| <= 1`. Los 
 ### Fuera de rango (VM `updateLander`, `LND_ACTIVE`)
 
 Altitud > 5000 m, altitud < -500 m o `|x - centro| > 1000 m`. El contacto se comprueba antes y tiene prioridad.
+
+El límite de -500 m exige que el fondo del lienzo quede más abajo, o sea una plataforma a 139 px o más: 30 de 20 millones de terrenos simulados. Se alcanza sobre todo fuera de los bordes del mapa. Dentro, hace falta además un valle muy por debajo de la plataforma: 35 de 160 millones de terrenos, por ejemplo la semilla 1047973 del port en Rust (plataforma a 234 px y mínimo de 87).
 
 ## 6. Estados
 
@@ -159,9 +164,11 @@ Los 13 estados de VM (`companion object`) se reducen a:
 | Aterrizaje | Cualquier terreno plano, como el código |
 | Defecto 1 | Se corrige: la altitud siempre se mide desde la plataforma |
 | Defecto 2 | Se corrige: fuera del mapa es choque por terreno no plano |
-| Inicio | Al **apretar** la primera tecla de propulsor, que ya actúa. Lo pide el encargo y difiere del original |
+| Inicio | Al **apretar** la primera tecla de propulsor, que ya actúa. En el original arranca al soltarla |
 | Laterales | Sentido original por defecto, con opción de invertir |
 | Nuevo / Reiniciar | F2 / F3 y también N / R, porque los navegadores usan F3 para buscar |
+| Contacto al subir | La tolerancia de 1 px no vale si la nave sube: tiene que tocar el suelo. En el original, frenar a menos de 1 px de la plataforma y empezar a subir cuenta como aterrizaje |
+| Choque en el borde | Con el centro fuera del mapa, la nave queda donde chocó, sin pasar del extremo del terreno |
 | Nave en el suelo | Al tocar, se apoya en la superficie. En el original el último paso puede dejarla unos metros por debajo |
 | HUD | Se refresca en cada paso (50 ms) y no cada 300 ms: a 10× el dato viejo confunde |
 | Toques cortos | Una tecla apretada y soltada entre dos pasos enciende el motor durante un paso; el original la ignora |

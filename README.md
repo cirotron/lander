@@ -18,7 +18,7 @@ cargo run --release
 | N o F2 | Nuevo terreno |
 | R o F3 | Reiniciar en el mismo terreno |
 
-La partida arranca con la primera flecha. Cada propulsor empuja hacia el lado contrario, como en el original: la flecha izquierda mueve la nave a la derecha. Con **I** la nave va hacia donde apunta la flecha.
+La partida arranca al apretar abajo, izquierda o derecha; la flecha arriba no se usa. Cada propulsor empuja hacia el lado contrario, como en el original: la flecha izquierda mueve la nave a la derecha. Con **I** la nave va hacia donde apunta la flecha.
 
 Para aterrizar bien hay que tocar terreno plano a 10 m/s o menos en vertical y a 1 m/s o menos en horizontal. La nave se pierde si sube a más de 5000 m o se aleja a más de 1000 m del centro. El tiempo corre a 10×: un segundo real son diez del juego.
 
@@ -58,7 +58,16 @@ python3 -m http.server 8000 --directory dist
   git push -u origin gh-pages
   ```
 
-  Las próximas veces, repetí desde el `cp`.
+  Las próximas veces, desde la carpeta del proyecto:
+
+  ```bash
+  ./web/compilar.sh
+  cp -r dist/. ../lander-pages/
+  cd ../lander-pages
+  git add -A
+  git commit -m "Actualizar versión web"
+  git push
+  ```
 
 Se juega con teclado; no hay controles táctiles.
 

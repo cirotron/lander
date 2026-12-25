@@ -25,6 +25,9 @@ use macroquad::prelude::*;
 const WIDTH: f32 = GRID_WIDTH as f32;
 const HEIGHT: f32 = GRID_HEIGHT as f32;
 const FONT: f32 = 16.0;
+/// Escala mínima. Con menos, la letra se trunca a 0 px; con escala 0, además,
+/// el ancho del texto sería 0/0.
+const MIN_SCALE: f32 = 1.0 / FONT;
 /// Segundos entre cambios de forma de la llama, como en el original.
 const FLICKER: f64 = 0.05;
 
@@ -60,7 +63,9 @@ struct Canvas {
 
 impl Canvas {
     fn fit() -> Self {
-        let scale = (screen_width() / WIDTH).min(screen_height() / HEIGHT);
+        let scale = (screen_width() / WIDTH)
+            .min(screen_height() / HEIGHT)
+            .max(MIN_SCALE);
         Self {
             scale,
             origin: vec2(
@@ -318,7 +323,7 @@ fn draw(game: &Game, held: Input, inverted: bool) {
     c.mask_outside();
     draw_hud(&c, &game.lander, inverted);
     if game.state == State::Waiting {
-        let text = "Presioná una flecha para empezar";
+        let text = "Presioná abajo, izquierda o derecha para empezar";
         let x = (WIDTH - c.text_width(text, 20.0)) / 2.0;
         c.text(text, vec2(x, 220.0), 20.0);
     }
