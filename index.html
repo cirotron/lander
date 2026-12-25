@@ -22,11 +22,16 @@
   focus();
 
   const showError = () => { document.getElementById("error").style.display = "block"; };
-  window.addEventListener("error", showError);
-  window.addEventListener("unhandledrejection", showError);
-  // load() no avisa si falta el archivo, así que se comprueba antes.
-  fetch("lander.wasm", { method: "HEAD" })
-    .then((r) => (r.ok ? load("lander.wasm") : showError()))
+  // load() no avisa si falla, así que antes se comprueban WebGL y el archivo.
+  const hasWebGL = () => Boolean(document.createElement("canvas").getContext("webgl"));
+  // Es un GET cancelado al recibir la respuesta: hay servidores que rechazan HEAD.
+  const check = new AbortController();
+  fetch("lander.wasm", { signal: check.signal })
+    .then((r) => {
+      check.abort();
+      if (r.ok && hasWebGL()) load("lander.wasm");
+      else showError();
+    })
     .catch(showError);
 </script>
 </body>

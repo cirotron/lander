@@ -10,9 +10,9 @@ El juego original, Lander para Windows 3.x (1990), es de George Moromisato.
 Cambios respecto del port en Kotlin: la física, el terreno y la máquina de
 estados se reescribieron en Rust en 2026, y los textos se tradujeron al
 español. Los gráficos se dibujan con primitivas propias; no se incluye ninguna
-imagen del proyecto original. Las diferencias de comportamiento están en
-docs/spec.md.
+imagen del proyecto original. Las diferencias de comportamiento están en el
+archivo docs/spec.md de https://github.com/cirotron/lander.
 
-web/gl.js proviene de miniquad 0.4.11, de Fedor Logachev y
+El archivo gl.js proviene de miniquad 0.4.11, de Fedor Logachev y
 colaboradores (https://github.com/not-fl3/miniquad), bajo licencia MIT o
 Apache 2.0. Se incluye sin modificar.
