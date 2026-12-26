@@ -82,10 +82,14 @@ pub fn map_keys(down: bool, left: bool, right: bool, inverted: bool) -> Input {
     }
 }
 
-/// Semilla para un terreno nuevo. Siempre avanza, porque un reloj de poca
-/// precisión puede dar dos veces el mismo valor.
+/// Semilla para un terreno nuevo: la del reloj o, si no supera a la anterior, la
+/// siguiente. Nunca repite la anterior, aunque el reloj tenga poca precisión.
 pub fn next_seed(previous: u64, clock: u64) -> u64 {
-    clock.max(previous.wrapping_add(1))
+    if clock > previous {
+        clock
+    } else {
+        previous.wrapping_add(1)
+    }
 }
 
 pub struct Game {
@@ -134,12 +138,17 @@ impl Game {
     /// apretada de la anterior no la inicia sola. Un `real_dt` no finito cuenta
     /// como cero.
     pub fn advance(&mut self, real_dt: f32, held: Input, pressed: Input) {
-        if self.state == State::Waiting {
-            if pressed.any() {
-                self.state = State::Flying;
-                self.pending = pressed;
+        match self.state {
+            State::Waiting => {
+                if pressed.any() {
+                    self.state = State::Flying;
+                    self.pending = pressed;
+                }
+                return;
             }
-            return;
+            State::Landed | State::OutOfRange => return,
+            // Un choque sigue avanzando por la animación.
+            State::Flying | State::Crashed { .. } => {}
         }
         // Solo `pressed`: guardar también `held` sumaría un paso al soltar.
         self.pending = self.pending.or(pressed);
@@ -179,7 +188,8 @@ impl Game {
             } else {
                 State::Landed
             };
-            // El paso termina bajo el suelo: se apoya la nave en la superficie.
+            // El contacto puede darse por debajo del suelo, al terminar el paso, o
+            // por encima, con una pata en una pendiente: se la apoya en la superficie.
             l.y = self.terrain.rest_height(l.x, l.y);
         } else if l.y > MAX_ALTITUDE || l.y < MIN_ALTITUDE || l.x.abs() > MAX_DISTANCE {
             self.state = State::OutOfRange;
@@ -189,7 +199,11 @@ impl Game {
     /// Motores a dibujar: los que empujaron en el paso en pantalla, aunque haya
     /// vaciado el tanque, y los que esperan el próximo. Así la llama de un toque
     /// corto se ve desde que se aprieta hasta que termina el paso que encendió.
+    /// Fuera del vuelo no hay ninguno.
     pub fn firing(&self) -> Input {
+        if self.state != State::Flying {
+            return Input::default();
+        }
         self.last_input.or(self.if_fuelled(self.pending))
     }
 
@@ -386,12 +400,30 @@ mod tests {
     }
 
     #[test]
+    fn al_terminar_no_quedan_motores_encendidos() {
+        let mut lost = above_pad(0.0, 0.0);
+        lost.lander.y = 5001.0;
+        for mut g in [above_pad(0.0, 0.0), above_pad(0.0, -50.0), lost] {
+            g.lander.fuel = 500.0;
+            g.advance(TICK, NONE, NONE);
+            assert_ne!(g.state, State::Flying);
+            let end = g.lander;
+            for _ in 0..60 {
+                g.advance(TICK, MAIN, MAIN);
+                assert_eq!(g.firing(), NONE);
+            }
+            assert_eq!(g.lander, end);
+        }
+    }
+
+    #[test]
     fn la_semilla_nueva_nunca_repite_la_anterior() {
         assert_eq!(next_seed(100, 250), 250);
         // Reloj detenido: tampoco alterna entre dos terrenos.
         let second = next_seed(100, 100);
         let third = next_seed(second, 100);
         assert_eq!((second, third), (101, 102));
+        assert_ne!(next_seed(u64::MAX, u64::MAX), u64::MAX);
     }
 
     #[test]

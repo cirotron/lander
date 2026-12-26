@@ -172,6 +172,6 @@ Los 13 estados de VM (`companion object`) se reducen a:
 | Nave en el suelo | Al tocar, se apoya en la superficie. En el original el último paso puede dejarla unos metros por debajo |
 | HUD | Se refresca en cada paso (50 ms) y no cada 300 ms: a 10× el dato viejo confunde |
 | Toques cortos | Una tecla apretada y soltada entre dos pasos enciende el motor durante un paso; el original la ignora |
-| Llamas | Siguen al motor: la de un toque corto se ve hasta que termina el paso que encendió, y también se ve en el paso que vacía el tanque. El original solo la dibuja si queda combustible |
+| Llamas | Siguen al motor: la de un toque corto se ve hasta que termina el paso que encendió, y también se ve en el paso que vacía el tanque. El original solo la dibuja si queda combustible. Alterna entre larga y corta cada 50 ms, en vez de prenderse y apagarse |
 | Duración del choque | 35 pasos desde el contacto hasta el mensaje (1,75 s), 100 ms menos que el original, que usa un tick para decidir el resultado y otro para mostrar el mensaje |
 | Gráficos | Primitivas propias; no se usa ningún PNG del repo |

@@ -28,7 +28,8 @@ const FONT: f32 = 16.0;
 /// Escala mínima. Con menos, la letra se trunca a 0 px; con escala 0, además,
 /// el ancho del texto sería 0/0.
 const MIN_SCALE: f32 = 1.0 / FONT;
-/// Segundos entre cambios de forma de la llama, como en el original.
+/// Segundos entre la llama larga y la corta. El original usa el mismo ritmo, pero
+/// la prende y la apaga.
 const FLICKER: f64 = 0.05;
 
 /// Contornos de la nave, convexos, con el origen en el centro de la base e y

@@ -62,6 +62,7 @@ python3 -m http.server 8000 --directory dist
 
   ```bash
   ./web/compilar.sh
+  git -C ../lander-pages rm -rq .
   cp -r dist/. ../lander-pages/
   cd ../lander-pages
   git add -A
@@ -79,13 +80,14 @@ cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
 
+- `src/lib.rs`: raíz de la biblioteca `lander`, que reúne los tres módulos siguientes.
 - `src/physics.rs`: física de la nave, en metros.
 - `src/terrain.rs`: terreno con semilla y contacto con el suelo.
 - `src/game.rs`: estados de la partida y reloj de paso fijo.
 - `src/main.rs`: ventana, teclado, dibujo y HUD.
 - `docs/spec.md`: reglas del original y diferencias de este port.
 
-Los tres primeros forman la biblioteca `lander`. Su código no usa gráficos, aunque macroquad es dependencia del paquete y se compila igual.
+El código de la biblioteca no usa gráficos, aunque macroquad es dependencia del paquete y se compila igual.
 
 ## Licencia
 
