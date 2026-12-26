@@ -96,7 +96,7 @@ pub struct Game {
     accumulator: f32,
     /// Motores a aplicar en el próximo paso, incluidos los toques cortos.
     pending: Input,
-    /// Motores del último paso.
+    /// Motores que empujaron en el último paso.
     last_input: Input,
     rng: Rng,
     message_variant: usize,
@@ -149,7 +149,7 @@ impl Game {
         while self.accumulator >= TICK {
             self.accumulator -= TICK;
             let input = std::mem::take(&mut self.pending).or(held);
-            self.last_input = input;
+            self.last_input = self.if_fuelled(input);
             self.tick(input);
         }
     }
@@ -186,10 +186,20 @@ impl Game {
         }
     }
 
-    /// Motores a dibujar: los del paso en pantalla y los que ya esperan el
-    /// próximo. Así la llama de un toque corto dura hasta que actúa.
+    /// Motores a dibujar: los que empujaron en el paso en pantalla, aunque haya
+    /// vaciado el tanque, y los que esperan el próximo. Así la llama de un toque
+    /// corto se ve desde que se aprieta hasta que termina el paso que encendió.
     pub fn firing(&self) -> Input {
-        self.last_input.or(self.pending)
+        self.last_input.or(self.if_fuelled(self.pending))
+    }
+
+    /// `input`, o ningún motor si el tanque está vacío.
+    fn if_fuelled(&self, input: Input) -> Input {
+        if self.lander.fuel > 0.0 {
+            input
+        } else {
+            Input::default()
+        }
     }
 
     /// Nave a dibujar, interpolada entre los dos últimos pasos.
@@ -346,6 +356,33 @@ mod tests {
         g.advance(0.0, MAIN, MAIN);
         g.restart();
         assert_eq!(g.firing(), NONE);
+    }
+
+    #[test]
+    fn la_llama_se_ve_en_el_paso_que_vacia_el_tanque() {
+        let mut g = Game::new(1);
+        g.state = State::Flying;
+        g.lander.fuel = 4.0;
+        g.advance(0.06, MAIN, MAIN);
+        assert_eq!(g.lander.fuel, 0.0);
+        assert!(g.lander.vy > 0.0);
+        assert_eq!(g.firing(), MAIN);
+        // Con el tanque ya vacío no hay llama, aunque se siga apretando.
+        g.advance(TICK, MAIN, MAIN);
+        assert_eq!(g.firing(), NONE);
+    }
+
+    #[test]
+    fn invertir_con_un_lateral_apretado_no_muestra_los_dos() {
+        let mut g = Game::new(1);
+        g.state = State::Flying;
+        let before = map_keys(false, true, false, false);
+        let after = map_keys(false, true, false, true);
+        g.advance(0.06, before, before);
+        g.advance(0.01, after, NONE);
+        assert_eq!(g.firing(), before);
+        g.advance(TICK, after, NONE);
+        assert_eq!(g.firing(), after);
     }
 
     #[test]

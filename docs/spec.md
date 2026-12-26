@@ -65,7 +65,7 @@ No hay rozamiento. Con el tanque lleno el motor da 5 m/s² (2 netos); casi vací
 
 Lienzo de 800 × 500 px (VM `xClient`, `yClient`). La nave mide 32 × 30 px y su posición es el **centro de la base** (VM `drawLander`).
 
-- Vertical: `yScale = 1200 / (500 - alturaPlataforma - 30)` m/px, según la altura de la plataforma (VM `createGround`): 2,58 con la mínima (5 px) y 3,10 con la máxima nominal (83 px). Los terrenos que empiezan por encima de 83 px pueden superarla: en 200 000 terrenos del port en Rust llegó a 105 px (3,29). 1200 m de altitud equivalen a la nave tocando el borde superior.
+- Vertical: `yScale = 1200 / (500 - alturaPlataforma - 30)` m/px, según la altura de la plataforma (VM `createGround`): 2,58 con la mínima (5 px) y 3,10 con la máxima nominal (83 px). Los terrenos que empiezan por encima de 83 px pueden superarla: en esos mismos 200 000 terrenos de la sección 4 llegó a 105 px (3,29). 1200 m de altitud equivalen a la nave tocando el borde superior.
 - Horizontal: `yScale / 2` m/px (VM `landerMotion`). El dibujo es **anisótropo**: un metro horizontal ocupa el doble de píxeles que uno vertical.
 - Altitud = `(landerY - yGroundZero) × yScale`; cero es la plataforma (VM `drawStatus`).
 - La nave puede salir de la vista sin perder: el borde lateral está a 516–620 m del centro con alturas nominales (658 m en el caso de 105 px) y el límite a 1000 m; el techo visible está a 1200 m y el límite a 5000 m.
@@ -78,7 +78,7 @@ Alturas en px desde el borde inferior.
 - Altura inicial: 5 + azar en 0..82.
 - Inicio de la plataforma: azar uniforme en los puntos 1 a 27 (contando desde 1). Desde ahí, 4 tramos planos (~106 px, ~150 m).
 - En los demás pasos, `d` = azar entero en -25..24, donde `d` positivo **baja** el terreno. Si la altura nueva queda estrictamente entre 5 y 83, se acepta; si no, se aplica `-d`.
-- El rebote no vuelve a comprobar los límites, pero no alcanza para superar 83 px por sí solo. Eso pasa solo si la altura inicial ya es de 84 a 87 px, o sea en 4 de cada 83 terrenos (4,8 %); desde ahí puede seguir subiendo. En una simulación de 200 000 terrenos el máximo fue 164 px.
+- El rebote no vuelve a comprobar los límites, pero no alcanza para superar 83 px por sí solo. Eso pasa solo si la altura inicial ya es de 84 a 87 px, o sea en 4 de cada 83 terrenos (4,8 %); desde ahí puede seguir subiendo. En 200 000 terrenos del port en Rust (semillas 0 a 199 999) el máximo fue 161 px.
 - Ningún terreno baja de 5 px.
 - El relleno se cierra por las esquinas inferiores y se dibuja en blanco sobre negro.
 
@@ -127,7 +127,7 @@ Los 13 estados de VM (`companion object`) se reducen a:
 
 `LND_ENDGAME` es el tick que decide entre aterrizado y estrellado.
 
-**Animación del choque**: la nave baja hasta el terreno bajo su centro; 3 cuadros de rotura de 1 tick; 10 de explosión de 2 ticks; 12 ticks alternando los dos últimos. En total ~36 ticks, 1,8 s. Después aparece el mensaje.
+**Animación del choque**: la nave baja hasta el terreno bajo su centro; 3 cuadros de rotura de 1 tick; 10 de explosión de 2 ticks; 12 ticks alternando los dos últimos. El mensaje aparece en el tick siguiente. Con el tick que decide el resultado (`LND_ENDGAME`), son 37 desde el contacto: 1,85 s.
 
 ## 7. Controles (JV `init`, VM `keyPressed`, `setFiringLeft`, `setFiringRight`)
 
@@ -172,5 +172,6 @@ Los 13 estados de VM (`companion object`) se reducen a:
 | Nave en el suelo | Al tocar, se apoya en la superficie. En el original el último paso puede dejarla unos metros por debajo |
 | HUD | Se refresca en cada paso (50 ms) y no cada 300 ms: a 10× el dato viejo confunde |
 | Toques cortos | Una tecla apretada y soltada entre dos pasos enciende el motor durante un paso; el original la ignora |
-| Llamas | Siguen al motor: la de un toque corto se ve hasta que termina el paso que encendió |
+| Llamas | Siguen al motor: la de un toque corto se ve hasta que termina el paso que encendió, y también se ve en el paso que vacía el tanque. El original solo la dibuja si queda combustible |
+| Duración del choque | 35 pasos desde el contacto hasta el mensaje (1,75 s), 100 ms menos que el original, que usa un tick para decidir el resultado y otro para mostrar el mensaje |
 | Gráficos | Primitivas propias; no se usa ningún PNG del repo |

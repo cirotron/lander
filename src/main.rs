@@ -110,7 +110,8 @@ impl Canvas {
 
     /// Tapa lo que se haya dibujado fuera del lienzo.
     fn mask_outside(&self) {
-        let (w, h, o) = (screen_width(), screen_height(), self.origin);
+        // Con la escala mínima el lienzo puede exceder la ventana: no hay franjas.
+        let (w, h, o) = (screen_width(), screen_height(), self.origin.max(Vec2::ZERO));
         draw_rectangle(0.0, 0.0, w, o.y, BLACK);
         draw_rectangle(0.0, h - o.y, w, o.y, BLACK);
         draw_rectangle(0.0, 0.0, o.x, h, BLACK);
@@ -235,7 +236,7 @@ fn draw_crash(c: &Canvas, base: Vec2, ticks: u32) {
 
 fn number(value: f32) -> String {
     // Evita mostrar "-0,00".
-    let value = if value.abs() < 0.005 { 0.0 } else { value };
+    let value = if value.abs() <= 0.005 { 0.0 } else { value };
     format!("{value:.2}").replace('.', ",")
 }
 
@@ -304,7 +305,7 @@ fn draw_dialog(c: &Canvas, title: &str, message: &str, footer: &str) {
     centred(footer, height - 14.0, FONT);
 }
 
-fn draw(game: &Game, firing: Input, inverted: bool) {
+fn draw(game: &Game, inverted: bool) {
     clear_background(BLACK);
     let c = Canvas::fit();
     draw_terrain(&c, &game.terrain);
@@ -313,9 +314,7 @@ fn draw(game: &Game, firing: Input, inverted: bool) {
     match game.state {
         State::Crashed { ticks, .. } => draw_crash(&c, base, ticks),
         State::Flying => {
-            if view.fuel > 0.0 {
-                draw_flames(&c, base, firing);
-            }
+            draw_flames(&c, base, game.firing());
             draw_hull(&c, base, 0.0);
         }
         State::Waiting | State::Landed | State::OutOfRange => draw_hull(&c, base, 0.0),
@@ -378,7 +377,21 @@ async fn main() {
         };
         let held = keys(is_key_down);
         game.advance(get_frame_time(), held, keys(is_key_pressed));
-        draw(&game, held.or(game.firing()), inverted);
+        draw(&game, inverted);
         next_frame().await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::number;
+
+    #[test]
+    fn el_cero_no_lleva_signo() {
+        for value in [0.0, -0.0, 0.005, -0.005, -0.004] {
+            assert_eq!(number(value), "0,00");
+        }
+        assert_eq!(number(-0.0051), "-0,01");
+        assert_eq!(number(-12.5), "-12,50");
     }
 }

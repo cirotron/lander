@@ -35,7 +35,10 @@
     const bytes = await response.arrayBuffer();
     if (!WebAssembly.validate(bytes)) throw new Error("lander.wasm está dañado");
     if (!hasWebGL()) throw new Error("WebGL no está disponible");
-    load(URL.createObjectURL(new Blob([bytes], { type: "application/wasm" })));
+    const url = URL.createObjectURL(new Blob([bytes], { type: "application/wasm" }));
+    load(url);
+    // load() ya inició la lectura, así que se puede liberar.
+    URL.revokeObjectURL(url);
   };
   start().catch((error) => {
     console.error(error);
