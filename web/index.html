@@ -22,17 +22,25 @@
   focus();
 
   const showError = () => { document.getElementById("error").style.display = "block"; };
-  // load() no avisa si falla, así que antes se comprueban WebGL y el archivo.
-  const hasWebGL = () => Boolean(document.createElement("canvas").getContext("webgl"));
-  // Es un GET cancelado al recibir la respuesta: hay servidores que rechazan HEAD.
-  const check = new AbortController();
-  fetch("lander.wasm", { signal: check.signal })
-    .then((r) => {
-      check.abort();
-      if (r.ok && hasWebGL()) load("lander.wasm");
-      else showError();
-    })
-    .catch(showError);
+  const hasWebGL = () => {
+    const context = document.createElement("canvas").getContext("webgl");
+    context?.getExtension("WEBGL_lose_context")?.loseContext();
+    return Boolean(context);
+  };
+  // load() no avisa si falla, así que antes se descarga y comprueba todo. Pasarle
+  // un Blob fija el tipo correcto aunque el servidor mande otro.
+  const start = async () => {
+    const response = await fetch("lander.wasm");
+    if (!response.ok) throw new Error(`lander.wasm: HTTP ${response.status}`);
+    const bytes = await response.arrayBuffer();
+    if (!WebAssembly.validate(bytes)) throw new Error("lander.wasm está dañado");
+    if (!hasWebGL()) throw new Error("WebGL no está disponible");
+    load(URL.createObjectURL(new Blob([bytes], { type: "application/wasm" })));
+  };
+  start().catch((error) => {
+    console.error(error);
+    showError();
+  });
 </script>
 </body>
 </html>

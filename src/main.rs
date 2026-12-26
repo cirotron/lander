@@ -17,7 +17,7 @@
 
 //! Ventana, teclado y dibujo. Acá se convierten los metros a píxeles.
 
-use lander::game::{BLAST_TICKS, BREAK_TICKS, CRASH_TICKS, Game, State, map_keys};
+use lander::game::{BLAST_TICKS, BREAK_TICKS, CRASH_TICKS, Game, State, map_keys, next_seed};
 use lander::physics::{Input, Lander};
 use lander::terrain::{GRID_HEIGHT, GRID_WIDTH, Terrain};
 use macroquad::prelude::*;
@@ -304,7 +304,7 @@ fn draw_dialog(c: &Canvas, title: &str, message: &str, footer: &str) {
     centred(footer, height - 14.0, FONT);
 }
 
-fn draw(game: &Game, held: Input, inverted: bool) {
+fn draw(game: &Game, firing: Input, inverted: bool) {
     clear_background(BLACK);
     let c = Canvas::fit();
     draw_terrain(&c, &game.terrain);
@@ -314,7 +314,7 @@ fn draw(game: &Game, held: Input, inverted: bool) {
         State::Crashed { ticks, .. } => draw_crash(&c, base, ticks),
         State::Flying => {
             if view.fuel > 0.0 {
-                draw_flames(&c, base, held);
+                draw_flames(&c, base, firing);
             }
             draw_hull(&c, base, 0.0);
         }
@@ -328,7 +328,12 @@ fn draw(game: &Game, held: Input, inverted: bool) {
         c.text(text, vec2(x, 220.0), 20.0);
     }
     if let Some((title, message)) = game.result() {
-        draw_dialog(&c, title, message, "N: nuevo terreno    R: reiniciar");
+        draw_dialog(
+            &c,
+            title,
+            message,
+            "N o F2: nuevo terreno    R o F3: reiniciar",
+        );
     }
 }
 
@@ -350,11 +355,13 @@ fn window_conf() -> Conf {
 
 #[macroquad::main(window_conf)]
 async fn main() {
-    let mut game = Game::new(clock_seed());
+    let mut seed = clock_seed();
+    let mut game = Game::new(seed);
     let mut inverted = false;
     loop {
         if is_key_pressed(KeyCode::N) || is_key_pressed(KeyCode::F2) {
-            game = Game::new(clock_seed());
+            seed = next_seed(seed, clock_seed());
+            game = Game::new(seed);
         } else if is_key_pressed(KeyCode::R) || is_key_pressed(KeyCode::F3) {
             game.restart();
         }
@@ -371,7 +378,7 @@ async fn main() {
         };
         let held = keys(is_key_down);
         game.advance(get_frame_time(), held, keys(is_key_pressed));
-        draw(&game, held, inverted);
+        draw(&game, held.or(game.firing()), inverted);
         next_frame().await;
     }
 }

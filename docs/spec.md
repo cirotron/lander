@@ -23,7 +23,7 @@ El port partió de una lista de valores tomada de una lectura rápida del códig
 | Aterrizaje | Sobre la plataforma | Sobre cualquier terreno plano; no comprueba que sea la plataforma | VM `landedFlat` |
 | Límite horizontal | ~1000 m | Exactamente 1000 m, con `>` estricto | VM `updateLander` |
 | Límite inferior | < -500 m | Casi nunca se alcanza: antes hay contacto con el fondo de la pantalla, salvo en terrenos excepcionales con la plataforma a 139 px o más | VM `updateLander`, `contactGround` |
-| Variación por paso | ±25 px | Entero de -25 a +24 px | VM `createGround` |
+| Variación por paso | ±25 px | De -25 a +25 px. El número al azar va de -25 a +24 | VM `createGround` |
 | Inicio de partida | Primera tecla | Al **soltar** una tecla de propulsor, o al apretar un botón en pantalla | VM `keyReleased`, `buttonPressed` |
 
 Coinciden con el código: masas, combustible, fuerzas, consumos, gravedad, velocidades máximas de aterrizaje, techo de 5000 m y 31 puntos de terreno.
@@ -160,7 +160,7 @@ Los 13 estados de VM (`companion object`) se reducen a:
 |---|---|
 | Tiempo | Paso fijo `dt = 0.5` s cada 50 ms reales (10×), con acumulador. El render interpola entre los dos últimos pasos |
 | Unidades | Metros, con origen en el centro horizontal y en la plataforma. El terreno se genera en la grilla de 800 × 500 y se convierte a metros una sola vez |
-| Generación del terreno | Mismo algoritmo, incluido el límite blando de altura |
+| Generación del terreno | Mismo algoritmo, incluido el límite blando de altura. Se agrega un tope de 400 px, porque a 470 px la escala se divide por cero; en la práctica ningún terreno llega |
 | Aterrizaje | Cualquier terreno plano, como el código |
 | Defecto 1 | Se corrige: la altitud siempre se mide desde la plataforma |
 | Defecto 2 | Se corrige: fuera del mapa es choque por terreno no plano |
@@ -172,4 +172,5 @@ Los 13 estados de VM (`companion object`) se reducen a:
 | Nave en el suelo | Al tocar, se apoya en la superficie. En el original el último paso puede dejarla unos metros por debajo |
 | HUD | Se refresca en cada paso (50 ms) y no cada 300 ms: a 10× el dato viejo confunde |
 | Toques cortos | Una tecla apretada y soltada entre dos pasos enciende el motor durante un paso; el original la ignora |
+| Llamas | Siguen al motor: la de un toque corto se ve hasta que termina el paso que encendió |
 | Gráficos | Primitivas propias; no se usa ningún PNG del repo |

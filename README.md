@@ -20,7 +20,7 @@ cargo run --release
 
 La partida arranca al apretar abajo, izquierda o derecha; la flecha arriba no se usa. Cada propulsor empuja hacia el lado contrario, como en el original: la flecha izquierda mueve la nave a la derecha. Con **I** la nave va hacia donde apunta la flecha.
 
-Para aterrizar bien hay que tocar terreno plano a 10 m/s o menos en vertical y a 1 m/s o menos en horizontal. La nave se pierde si sube a más de 5000 m o se aleja a más de 1000 m del centro. El tiempo corre a 10×: un segundo real son diez del juego.
+Para aterrizar bien hay que tocar terreno plano a 10 m/s o menos en vertical y a 1 m/s o menos en horizontal. La nave se pierde si sube a más de 5000 m o se aleja a más de 1000 m del centro. También si baja de -500 m, algo que solo es posible en terrenos excepcionales. El tiempo corre a 10×: un segundo real son diez del juego.
 
 ## Versión web
 
@@ -85,7 +85,7 @@ cargo fmt --check
 - `src/main.rs`: ventana, teclado, dibujo y HUD.
 - `docs/spec.md`: reglas del original y diferencias de este port.
 
-Los tres primeros forman la biblioteca `lander`, sin dependencias gráficas.
+Los tres primeros forman la biblioteca `lander`. Su código no usa gráficos, aunque macroquad es dependencia del paquete y se compila igual.
 
 ## Licencia
 

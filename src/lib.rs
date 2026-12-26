@@ -1,4 +1,4 @@
-//! Lógica de Lander, sin dependencias gráficas.
+//! Lógica de Lander. Este código no usa gráficos.
 
 pub mod game;
 pub mod physics;

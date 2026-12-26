@@ -39,6 +39,9 @@ const STEEPNESS: i32 = 25;
 /// hasta 4 unidades más arriba, y desde ahí el terreno puede seguir subiendo.
 const MAX_HEIGHT: i32 = GRID_HEIGHT / 6;
 const MIN_HEIGHT: i32 = 5;
+/// Tope absoluto. El original no lo tiene: con la plataforma a 470 la escala
+/// vertical se divide por cero. En la práctica ningún terreno llega.
+const HEIGHT_CAP: i32 = 400;
 /// Metros entre la plataforma y la nave tocando el borde superior.
 const VISIBLE_ALTITUDE: f32 = 1200.0;
 
@@ -67,6 +70,16 @@ impl Rng {
     pub fn below(&mut self, bound: i32) -> i32 {
         assert!(bound > 0, "bound debe ser positivo: {bound}");
         (((self.next_u64() >> 32) * bound as u64) >> 32) as i32
+    }
+}
+
+/// Altura siguiente: baja `drop`, o rebota si así sale de los límites.
+fn next_height(height: i32, drop: i32) -> i32 {
+    let next = height - drop;
+    if next > MIN_HEIGHT && next < MAX_HEIGHT {
+        next
+    } else {
+        (height + drop).min(HEIGHT_CAP)
     }
 }
 
@@ -104,12 +117,7 @@ impl Terrain {
             *slot = height;
             if !(pad_start..pad_start + PAD_SEGMENTS).contains(&i) {
                 let drop = rng.below(2 * STEEPNESS) - STEEPNESS;
-                let next = height - drop;
-                height = if next > MIN_HEIGHT && next < MAX_HEIGHT {
-                    next
-                } else {
-                    height + drop
-                };
+                height = next_height(height, drop);
             }
         }
         Self::from_heights(&heights, pad_start)
@@ -220,7 +228,7 @@ impl Terrain {
 mod tests {
     use super::*;
 
-    /// Alturas en unidades de la grilla, relativas a la plataforma.
+    /// Alturas en unidades de la grilla, desde el borde inferior.
     fn grid_heights(t: &Terrain) -> Vec<i32> {
         let base = t.floor() / t.scale().1;
         t.points()
@@ -268,6 +276,27 @@ mod tests {
                 assert!(h.iter().all(|&h| h <= MAX_HEIGHT), "semilla {seed}");
             }
         }
+    }
+
+    #[test]
+    fn pasos_y_rebotes() {
+        assert_eq!(next_height(40, 10), 30);
+        assert_eq!(next_height(40, -25), 65);
+        assert_eq!(next_height(10, 24), 34); // Rebota abajo.
+        assert_eq!(next_height(80, -25), 55); // Rebota arriba.
+        assert_eq!(next_height(115, 24), 139); // Sigue subiendo.
+    }
+
+    #[test]
+    fn el_tope_mantiene_la_escala_finita() {
+        let mut height = MAX_HEIGHT + 4;
+        for drop in [4, 8, 16].into_iter().chain([24; 30]) {
+            height = next_height(height, drop);
+        }
+        assert_eq!(height, HEIGHT_CAP);
+        let t = Terrain::from_heights(&[height; POINTS], 0);
+        assert!(t.scale().1.is_finite() && t.scale().1 > 0.0);
+        assert!(t.points().iter().all(|p| p.x.is_finite() && p.y == 0.0));
     }
 
     #[test]

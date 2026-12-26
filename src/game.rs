@@ -82,6 +82,12 @@ pub fn map_keys(down: bool, left: bool, right: bool, inverted: bool) -> Input {
     }
 }
 
+/// Semilla para un terreno nuevo. Siempre avanza, porque un reloj de poca
+/// precisión puede dar dos veces el mismo valor.
+pub fn next_seed(previous: u64, clock: u64) -> u64 {
+    clock.max(previous.wrapping_add(1))
+}
+
 pub struct Game {
     pub terrain: Terrain,
     pub lander: Lander,
@@ -90,6 +96,8 @@ pub struct Game {
     accumulator: f32,
     /// Motores a aplicar en el próximo paso, incluidos los toques cortos.
     pending: Input,
+    /// Motores del último paso.
+    last_input: Input,
     rng: Rng,
     message_variant: usize,
 }
@@ -103,6 +111,7 @@ impl Game {
             previous: Lander::default(),
             accumulator: 0.0,
             pending: Input::default(),
+            last_input: Input::default(),
             rng: Rng::new(!seed),
             message_variant: 0,
         }
@@ -115,6 +124,7 @@ impl Game {
         self.state = State::Waiting;
         self.accumulator = 0.0;
         self.pending = Input::default();
+        self.last_input = Input::default();
     }
 
     /// Avanza `real_dt` segundos reales.
@@ -139,6 +149,7 @@ impl Game {
         while self.accumulator >= TICK {
             self.accumulator -= TICK;
             let input = std::mem::take(&mut self.pending).or(held);
+            self.last_input = input;
             self.tick(input);
         }
     }
@@ -173,6 +184,12 @@ impl Game {
         } else if l.y > MAX_ALTITUDE || l.y < MIN_ALTITUDE || l.x.abs() > MAX_DISTANCE {
             self.state = State::OutOfRange;
         }
+    }
+
+    /// Motores a dibujar: los del paso en pantalla y los que ya esperan el
+    /// próximo. Así la llama de un toque corto dura hasta que actúa.
+    pub fn firing(&self) -> Input {
+        self.last_input.or(self.pending)
     }
 
     /// Nave a dibujar, interpolada entre los dos últimos pasos.
@@ -309,6 +326,35 @@ mod tests {
                 assert_eq!(burnt, 5.0 * steps as f32, "{frames} cuadros, fase {phase}");
             }
         }
+    }
+
+    #[test]
+    fn la_llama_de_un_toque_corto_dura_hasta_que_actua() {
+        let mut g = Game::new(1);
+        g.state = State::Flying;
+        g.advance(0.005, NONE, NONE);
+        assert_eq!(g.firing(), NONE);
+        g.advance(0.01, MAIN, MAIN);
+        for _ in 0..8 {
+            // Llega a los 95 ms: el paso de los 50 ya encendió el motor.
+            assert_eq!(g.firing(), MAIN);
+            g.advance(0.01, NONE, NONE);
+        }
+        assert_eq!(g.lander.fuel, 995.0);
+        g.advance(0.01, NONE, NONE);
+        assert_eq!(g.firing(), NONE);
+        g.advance(0.0, MAIN, MAIN);
+        g.restart();
+        assert_eq!(g.firing(), NONE);
+    }
+
+    #[test]
+    fn la_semilla_nueva_nunca_repite_la_anterior() {
+        assert_eq!(next_seed(100, 250), 250);
+        // Reloj detenido: tampoco alterna entre dos terrenos.
+        let second = next_seed(100, 100);
+        let third = next_seed(second, 100);
+        assert_eq!((second, third), (101, 102));
     }
 
     #[test]
